@@ -142,6 +142,14 @@ export class GridViewerPanel {
 
   private static readonly THUMB_CACHE_MAX = 1000;
 
+  // Part of every cache key. Bump it whenever thumbnails would come out
+  // different for the same file and settings — a rendering fix, a Mol*
+  // upgrade, a change of size or camera — so entries written by older
+  // versions stop matching. They are not deleted here: being the oldest files,
+  // _pruneThumbCache evicts them first as new ones are written.
+  //   2: thumbnails were captured mid camera transition (cropped or empty).
+  private static readonly THUMB_CACHE_VERSION = 2;
+
   private _thumbCacheDir(): vscode.Uri | undefined {
     return this._storageUri
       ? vscode.Uri.joinPath(this._storageUri, 'thumbs')
@@ -153,7 +161,7 @@ export class GridViewerPanel {
     if (!dir) { return undefined; }
     const key = crypto
       .createHash('sha1')
-      .update(`${uriStr}|${mtime}|${appearance}`)
+      .update(`${GridViewerPanel.THUMB_CACHE_VERSION}|${uriStr}|${mtime}|${appearance}`)
       .digest('hex');
     return vscode.Uri.joinPath(dir, `${key}.webp`);
   }
