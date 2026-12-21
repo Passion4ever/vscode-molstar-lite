@@ -13,6 +13,15 @@ export function initThumbViewer(onReady) {
         try {
           v.plugin.managers.structure.component.setOptions({ visualQuality: 'low' });
         } catch (e) { /* ignore */ }
+        // Make every camera reset instant. Mol* animates automatic resets over
+        // 250ms by default, and while such a transition is in flight an
+        // "instant" camera change does not apply — it only retargets the
+        // animation. A thumbnail renders in far less than 250ms, so the
+        // screenshot would be taken mid-flight, framed for the previous
+        // molecule (cropped or tiny) and different on every run.
+        try {
+          v.plugin.canvas3d.setProps({ cameraResetDurationMs: 0 });
+        } catch (e) { /* ignore */ }
         applyCanvasStyle(v);
         return { viewer: v, container: document.getElementById(id), busy: false };
       })
