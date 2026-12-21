@@ -80,26 +80,36 @@ function startWorkers() {
 // its own viewer (the next render only starts after the current one fully
 // settles), so a stale-gen render finishes cleanly before the new pass reuses
 // the viewer.
-function pumpWorker(worker) {
-  const gen = state.reRenderGen;
+async function pumpWorker(worker) {
+  while (state.reRenderQueue.length > 0) {
+    const index = state.reRenderQueue.shift();
+    const file = state.files[index];
+    if (!file) continue;
 
-  if (state.reRenderQueue.length === 0) {
-    worker.busy = false;
-    state.activeWorkers--;
-    if (state.activeWorkers <= 0) {
-      state.activeWorkers = 0;
-      reportBench();
-      // Batch-evict file data after the whole pass completes.
-      evictCachedData();
+    const gen = state.reRenderGen;
+    try {
+      await renderThumbnail(worker, index, file, gen);
+    } catch (err) {
+      // Whatever went wrong with this one card, keep draining the queue: a
+      // worker that stops here stays busy forever and never renders again.
+      console.warn('Failed to render thumbnail for', file.fileName, err);
+      if (gen === state.reRenderGen) markCardFailed(index);
     }
-    return;
   }
 
-  const index = state.reRenderQueue.shift();
-  const file = state.files[index];
-  if (!file) { pumpWorker(worker); return; }
+  worker.busy = false;
+  state.activeWorkers--;
+  if (state.activeWorkers <= 0) {
+    state.activeWorkers = 0;
+    reportBench();
+    // Batch-evict file data after the whole pass completes.
+    evictCachedData();
+  }
+}
 
+async function renderThumbnail(worker, index, file, gen) {
   const appearance = currentAppearance();
+  const stale = function () { return gen !== state.reRenderGen; };
 
   // Prefetch upcoming items to hide IPC latency: cache lookup first, file
   // data only on a miss (a cache hit never needs the file contents).
@@ -108,55 +118,45 @@ function pumpWorker(worker) {
     prefetchItem(state.reRenderQueue[i], appearance);
   }
 
-  const v = worker.viewer;
-  const stale = function () { return gen !== state.reRenderGen; };
-
-  requestThumb(index, appearance).then(function (cached) {
-    if (cached) {
-      if (!stale()) {
-        revokeScreenshot(index);
-        state.screenshots[index] = cached;
-        updateCardImage(index, cached);
-        benchTick(gen);
-      }
-      pumpWorker(worker);
-      return;
+  const cached = await requestThumb(index, appearance);
+  if (cached) {
+    if (!stale()) {
+      revokeScreenshot(index);
+      state.screenshots[index] = cached;
+      updateCardImage(index, cached);
+      benchTick(gen);
     }
-    requestFileData(index).then(function (data) {
-      if (!data) { markCardFailed(index); pumpWorker(worker); return; }
-      v.plugin.clear().then(function () {
-        return v.loadStructureFromData(data, file.format, false, {
-          dataLabel: file.fileName,
-        });
-      }).then(function () {
-        if (state.settings.displayMode !== 'default') {
-          return applyRepresentationTypeTo(v, state.settings.displayMode);
-        }
-      }).then(function () {
-        return applyCurrentColorTheme(v);
-      }).then(function () {
-        return resetCameraOf(v);
-      }).then(function () {
-        return waitForRender(v);
-      }).then(function () {
-        // Only commit the screenshot if the settings (gen) haven't changed under
-        // us; otherwise this render used stale settings — drop it and let the new
-        // pass re-render this index.
-        if (!stale()) {
-          takeScreenshotFrom(worker.container, index, {
-            uri: file.uri,
-            appearance: appearance,
-          });
-          benchTick(gen);
-        }
-        pumpWorker(worker);
-      }).catch(function (err) {
-        console.warn('Failed to render thumbnail for', file.fileName, err);
-        if (!stale()) markCardFailed(index);
-        pumpWorker(worker);
-      });
-    });
+    return;
+  }
+
+  const data = await requestFileData(index);
+  if (!data) {
+    if (!stale()) markCardFailed(index);
+    return;
+  }
+
+  const v = worker.viewer;
+  await v.plugin.clear();
+  await v.loadStructureFromData(data, file.format, false, {
+    dataLabel: file.fileName,
   });
+  if (state.settings.displayMode !== 'default') {
+    await applyRepresentationTypeTo(v, state.settings.displayMode);
+  }
+  await applyCurrentColorTheme(v);
+  await resetCameraOf(v);
+  await waitForRender(v);
+
+  // Only commit the screenshot if the settings (gen) haven't changed under
+  // us; otherwise this render used stale settings — drop it and let the new
+  // pass re-render this index.
+  if (stale()) return;
+
+  takeScreenshotFrom(worker.container, index, {
+    uri: file.uri,
+    appearance: appearance,
+  });
+  benchTick(gen);
 }
 
 // The disk-cache key includes every setting that changes how a thumbnail
