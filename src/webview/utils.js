@@ -44,6 +44,10 @@ export function updateCardImage(index, dataUrl) {
   if (!card) return;
   const imgArea = card.querySelector('.card-img-area');
   imgArea.classList.remove('loading');
+  // A card that failed earlier (e.g. a timed-out read) and has now rendered
+  // must not keep its "Failed" label on top of the new image.
+  const failLabel = imgArea.querySelector('.fail-label');
+  if (failLabel) failLabel.remove();
 
   let img = imgArea.querySelector('img');
   if (!img) {
