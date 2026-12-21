@@ -145,17 +145,24 @@ async function renderThumbnail(worker, index, file, gen) {
   }
   await applyCurrentColorTheme(v);
   await resetCameraOf(v);
-  await waitForRender(v);
+  const drew = await waitForRender(v);
 
   // Only commit the screenshot if the settings (gen) haven't changed under
   // us; otherwise this render used stale settings — drop it and let the new
   // pass re-render this index.
   if (stale()) return;
 
-  takeScreenshotFrom(worker.container, index, {
-    uri: file.uri,
-    appearance: appearance,
-  });
+  // Persist to the disk cache only when the frame is known to be complete. If
+  // the wait timed out or the GL context is lost, the canvas may be blank or
+  // half-built; caching that would be permanent (the key still matches on
+  // every later open), so show it for this session only and re-render next
+  // time.
+  const complete = drew && !v.plugin.canvas3d.webgl.isContextLost;
+  takeScreenshotFrom(
+    worker.container,
+    index,
+    complete ? { uri: file.uri, appearance: appearance } : undefined
+  );
   benchTick(gen);
 }
 

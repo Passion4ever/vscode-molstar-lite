@@ -75,21 +75,22 @@ export function blankPixel() {
 // BehaviorSubject, so it replays the most recent (stale) draw synchronously on
 // subscribe; skip that first value and resolve on the next genuine draw. Falls
 // back on a timeout so a viewer that never redraws can't stall the queue.
+// Resolves true when a genuine draw was observed, false on the timeout.
 export function waitForNextDraw(canvas3d, timeoutMs) {
   return new Promise(function (resolve) {
     let done = false;
     let primed = false;
-    function finish() {
+    function finish(drew) {
       if (done) return;
       done = true;
       try { sub.unsubscribe(); } catch (e) { /* ignore */ }
       clearTimeout(timer);
-      resolve();
+      resolve(drew);
     }
-    const timer = setTimeout(finish, timeoutMs);
+    const timer = setTimeout(function () { finish(false); }, timeoutMs);
     const sub = canvas3d.didDraw.subscribe(function () {
       if (!primed) { primed = true; return; }
-      finish();
+      finish(true);
     });
   });
 }
@@ -98,27 +99,31 @@ export function waitForNextDraw(canvas3d, timeoutMs) {
 // actually painted to the canvas. Previously this waited a fixed rAF + 16ms
 // after the state settled, which for small molecules was longer than the real
 // render; now it waits for the genuine post-commit draw event instead.
+//
+// Resolves true only when that draw was actually observed. False means a
+// timeout fired instead, so the canvas may be blank or half-built: callers may
+// still show the frame, but must not treat it as a finished render.
 export function waitForRender(viewer) {
   return new Promise(function (resolve) {
     const plugin = viewer.plugin;
     const isBusy = plugin.behaviors.state.isBusy;
     let done = false;
-    function finish() {
+    function finish(drew) {
       if (done) return;
       done = true;
       clearTimeout(hard);
-      resolve();
+      resolve(drew);
     }
 
     // Overall safety cap so a malformed file can't stall the queue.
-    const hard = setTimeout(finish, 3000);
+    const hard = setTimeout(function () { finish(false); }, 3000);
 
     let busySub = null;
     function afterStateSettled() {
       if (done) return;
       if (busySub) { busySub.unsubscribe(); busySub = null; }
       const canvas3d = plugin.canvas3d;
-      if (!canvas3d) { finish(); return; }
+      if (!canvas3d) { finish(false); return; }
       waitForNextDraw(canvas3d, 1500).then(finish);
     }
 
