@@ -82,7 +82,10 @@ export function handleThumbData(uri, appearance, dataUrl) {
   }
 }
 
-export function handleFileData(uri, data) {
+// mtime is the source file's mtime as of this read. It is kept next to the
+// data so a thumbnail rendered from this exact content can be cached under
+// the matching key (see takeScreenshotFrom).
+export function handleFileData(uri, data, mtime) {
   const entry = pending[uri];
   if (entry) {
     clearTimeout(entry.timer);
@@ -90,7 +93,11 @@ export function handleFileData(uri, data) {
     if (data) {
       // Match by URI (index may shift after card deletion)
       for (let i = 0; i < state.files.length; i++) {
-        if (state.files[i].uri === uri) { state.files[i].data = data; break; }
+        if (state.files[i].uri === uri) {
+          state.files[i].data = data;
+          state.files[i].mtime = mtime;
+          break;
+        }
       }
     }
     entry.resolve(data);

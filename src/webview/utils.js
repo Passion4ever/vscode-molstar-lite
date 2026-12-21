@@ -1,10 +1,11 @@
 import { state, cardId, vscode } from './state.js';
 
-// cacheInfo ({ uri, appearance }, optional): also persist the screenshot to
-// the extension-side disk cache. The uri is captured by the caller because
-// the toBlob callback is async — by the time it fires, a card deletion may
-// have shifted indices, and a lookup via state.files[index] could associate
-// the image with the wrong file.
+// cacheInfo ({ uri, appearance, mtime }, optional): also persist the
+// screenshot to the extension-side disk cache. The uri is captured by the
+// caller because the toBlob callback is async — by the time it fires, a card
+// deletion may have shifted indices, and a lookup via state.files[index] could
+// associate the image with the wrong file. mtime is that of the file contents
+// this frame was rendered from, so the cache key matches what is pictured.
 export function takeScreenshotFrom(container, index, cacheInfo) {
   const canvas = container.querySelector('canvas');
   if (!canvas) return;
@@ -22,6 +23,7 @@ export function takeScreenshotFrom(container, index, cacheInfo) {
             type: 'storeThumb',
             uri: cacheInfo.uri,
             appearance: cacheInfo.appearance,
+            mtime: cacheInfo.mtime,
             dataUrl: reader.result,
           });
         };

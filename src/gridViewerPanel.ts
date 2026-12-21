@@ -95,7 +95,7 @@ export class GridViewerPanel {
         } else if (msg.type === 'requestThumb') {
           await this._handleRequestThumb(msg.uri, msg.appearance);
         } else if (msg.type === 'storeThumb') {
-          await this._handleStoreThumb(msg.uri, msg.appearance, msg.dataUrl);
+          await this._handleStoreThumb(msg.uri, msg.appearance, msg.dataUrl, msg.mtime);
         } else if (msg.type === 'syncFiles') {
           // Webview-side deletions/undo: mirror its file list so _addFiles
           // dedup doesn't treat deleted files as still present.
@@ -184,12 +184,17 @@ export class GridViewerPanel {
     });
   }
 
-  private async _handleStoreThumb(uriStr: string, appearance: string, dataUrl: string) {
+  // mtime is the source file's mtime from when its contents were read for this
+  // render (sent to the webview with the file data and echoed back here). It
+  // must not be re-read at store time: if the file was rewritten in between,
+  // the old image would be filed under the new mtime and served as a cache hit
+  // forever.
+  private async _handleStoreThumb(uriStr: string, appearance: string, dataUrl: string, mtime: unknown) {
     try {
+      if (typeof mtime !== 'number') { return; }
       const base64 = String(dataUrl).split(',')[1];
       if (!base64) { return; }
-      const stat = await vscode.workspace.fs.stat(vscode.Uri.parse(uriStr));
-      const file = this._thumbCacheFile(uriStr, stat.mtime, appearance);
+      const file = this._thumbCacheFile(uriStr, mtime, appearance);
       if (!file) { return; }
       const dir = this._thumbCacheDir()!;
       await vscode.workspace.fs.createDirectory(dir);
@@ -247,6 +252,7 @@ export class GridViewerPanel {
         type: 'fileData',
         uri: uriStr,
         data,
+        mtime: stat.mtime,
       });
     } catch (err) {
       const fileName = uriStr.split('/').pop() || uriStr;

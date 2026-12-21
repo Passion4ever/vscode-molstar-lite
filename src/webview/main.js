@@ -451,7 +451,7 @@ window.addEventListener('message', function (event) {
     // Update empty state visibility (hide while loading)
     updateFileCount();
   } else if (message.type === 'fileData') {
-    handleFileData(message.uri, message.data);
+    handleFileData(message.uri, message.data, message.mtime);
   } else if (message.type === 'thumbData') {
     handleThumbData(message.uri, message.appearance, message.dataUrl);
   }

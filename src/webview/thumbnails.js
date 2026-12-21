@@ -134,6 +134,9 @@ async function renderThumbnail(worker, index, file, gen) {
     if (!stale()) markCardFailed(index);
     return;
   }
+  // Read now, while it still describes `data`: a later re-read of this file
+  // (e.g. by the card viewer) may replace it with a newer mtime.
+  const mtime = file.mtime;
 
   const v = worker.viewer;
   await v.plugin.clear();
@@ -161,7 +164,7 @@ async function renderThumbnail(worker, index, file, gen) {
   takeScreenshotFrom(
     worker.container,
     index,
-    complete ? { uri: file.uri, appearance: appearance } : undefined
+    complete ? { uri: file.uri, appearance: appearance, mtime: mtime } : undefined
   );
   benchTick(gen);
 }
