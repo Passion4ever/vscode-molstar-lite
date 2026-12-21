@@ -4,6 +4,25 @@ All notable changes to **Molstar Lite** will be documented in this file.
 
 ---
 
+## [1.4.2] - 2026-12-21
+
+> Thumbnail correctness pass.
+
+### 🐛 Bug Fixes
+
+- **Thumbnails are no longer cropped, empty, or different on every open** — Mol\* animates automatic camera resets over 250ms, and while that animation is running an "instant" camera change only retargets it instead of applying. A thumbnail renders in far less than 250ms, so the screenshot was often taken mid-animation, still framed for the previous molecule: large structures came out cropped, small ones as a dot or a blank card. Thumbnail renderers now reset the camera instantly. Measured in a test harness on the bundled examples, **72 of 128 captures happened mid-transition before, 0 of 128 after**, and the same file now renders identically every time
+- Thumbnail caches written by earlier releases are invalidated once — the cache key now carries a version, so possibly mis-framed thumbnails are re-rendered on the first open after updating. Old entries are evicted as the cache refills
+- A thumbnail whose render timed out is no longer written to the disk cache — the render wait now reports whether a frame was really drawn. On a timeout or a lost WebGL context the image is still shown for the session but re-rendered next time, instead of a blank or half-built frame being served as a cache hit on every later open
+- Fix a stale-thumbnail race when a file is rewritten while it is being rendered (common for MD and docking outputs) — the cache entry is now keyed by the mtime of the contents that were actually read, rather than a fresh `stat` at store time that could file the old image under the new mtime. Also one fewer `stat` per rendered thumbnail
+- A thumbnail worker can no longer get stuck — an unexpected error while rendering one card left that worker busy forever, which also kept the pass from ever finishing and releasing the file contents it had loaded. The card is now marked **Failed** and the queue keeps draining
+- The **Failed** label is removed once a card renders successfully — after a transient read failure it used to stay on top of the new image
+
+### 🔧 Maintenance
+
+- Smaller package — source maps and unbundled webview sources are no longer shipped (26 → 15 files, 1.45 → 1.38 MB)
+
+---
+
 ## [1.4.1] - 2026-09-23
 
 > Software-rendering support & maintenance.
