@@ -1,11 +1,13 @@
 .vscode/**
 .github/**
+.claude/**
+CLAUDE.md
 src/**
-!src/webview/**
+!src/webview/grid.css
 node_modules/**
 tsconfig.json
 esbuild.js
 .gitignore
-*.map
+**/*.map
 examples/**
 syntaxes/**
